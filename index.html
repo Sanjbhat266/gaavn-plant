@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#1F3A26">
-<meta name="app-version" content="4">
-<title>गावन प्लांट v4</title>
-<!-- v4: no waiting. What she sends goes into the Sheet straight from her phone (the Production Tracker v229
+<meta name="app-version" content="5">
+<title>गावन प्लांट v5</title>
+<!-- v5: reading a sheet gives up after 2 minutes with a clear message (it used to wait for ever), shows the seconds, and says what the reader replied.
+     v4: no waiting. What she sends goes into the Sheet straight from her phone (the Production Tracker v229
      runs hidden in this page, ?embed=1) and she sees her results at once. She can correct any sheet she sent.
      Megha only checks afterwards (OK, or flag a mistake with a note); if a phone could not save a sheet, the
      supervisor page saves it.
@@ -80,7 +81,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 </head>
 <body>
 <header>
-  <div><b>गावन प्लांट</b><span id="build-stamp">v4</span></div>
+  <div><b>गावन प्लांट</b><span id="build-stamp">v5</span></div>
   <button id="who-chip" onclick="changeWho()">—</button>
 </header>
 <main>
@@ -199,7 +200,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 
 </main>
 <script>
-var APP_VERSION = 4;
+var APP_VERSION = 5;
 var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwfmnZRcvGf1VrtAeDyOjvnQtB7C-6l3Pdk7xQPUciLceHhPPpS5dbswpUjJ-jHFaCj7w/exec';
 var NAMES = ['मेघा','अस्मिता','रंजना','मोनिका','शुभम','प्रथमेश'];
 var LS = window.localStorage;
@@ -294,14 +295,23 @@ function phPick(e){
 async function phRead(){
   var ru=g('gp_reader_url'), rk=g('gp_reader_secret');
   if(!ru||!rk){ $('ph-status').innerHTML='<div class="bad">हा फोन अजून जोडलेला नाही — सेटअप करा.</div>'; return; }
-  $('ph-go').disabled=true; $('ph-status').innerHTML='⏳ वाचत आहे… 10–20 सेकंद थांबा';
+  $('ph-go').disabled=true;
+  var t0=Date.now(), LIMIT=120, ac=('AbortController' in window)?new AbortController():null, timedOut=false;
+  var tick=setInterval(function(){ var sec=Math.round((Date.now()-t0)/1000);
+    $('ph-status').innerHTML='⏳ वाचत आहे… '+sec+' सेकंद <span class="hint">(स्क्रीन बंद करू नका)</span>';
+    if(sec>=LIMIT && ac && !timedOut){ timedOut=true; ac.abort(); } }, 1000);
+  $('ph-status').innerHTML='⏳ वाचत आहे… <span class="hint">(स्क्रीन बंद करू नका)</span>';
   try{
-    var r=await fetch(ru,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg'})});
-    var j=await r.json();
-    if(j.error){ $('ph-status').innerHTML='<div class="bad">वाचता आलं नाही. फोटो पुन्हा काढा.<br><span class="hint">'+esc(j.error)+'</span></div>'; return; }
+    var r=await fetch(ru,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg'}),signal:ac?ac.signal:undefined});
+    var txt=await r.text(), j=null; try{ j=JSON.parse(txt); }catch(e){}
+    if(!j){ $('ph-status').innerHTML='<div class="bad">वाचणाऱ्या लिंककडून चुकीचं उत्तर आलं. सरांना सांगा.<br><span class="hint">'+esc(String(r.status)+' '+txt.slice(0,160))+'</span></div>'; return; }
+    if(j.error){ $('ph-status').innerHTML='<div class="bad">वाचता आलं नाही. फोटो पुन्हा काढा.<br><span class="hint">'+esc(j.error)+(j.detail?' — '+esc(String(j.detail).slice(0,200)):'')+'</span></div>'; return; }
     RD=j.data||{}; renderReview(); show('review');
-  }catch(e){ $('ph-status').innerHTML='<div class="bad">इंटरनेट नाही. थोड्या वेळाने पुन्हा "शीट वाचा" दाबा.</div>'; }
-  finally{ $('ph-go').disabled=false; }
+  }catch(e){
+    $('ph-status').innerHTML = timedOut
+      ? '<div class="bad">2 मिनिटांत उत्तर आलं नाही. पुन्हा "शीट वाचा" दाबा. पुन्हा असं झालं तर सरांना सांगा.</div>'
+      : '<div class="bad">इंटरनेट नाही. थोड्या वेळाने पुन्हा "शीट वाचा" दाबा.<br><span class="hint">'+esc(e.message||'')+'</span></div>'; }
+  finally{ clearInterval(tick); $('ph-go').disabled=false; }
 }
 
 /* ── review in Marathi ────────────────────────────────────────────── */
