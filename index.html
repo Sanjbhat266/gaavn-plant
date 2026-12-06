@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#1F3A26">
+<meta name="app-version" content="4">
+<title>गावन प्लांट v4</title>
+<!-- v4: no waiting. What she sends goes into the Sheet straight from her phone (the Production Tracker v229
+     runs hidden in this page, ?embed=1) and she sees her results at once. She can correct any sheet she sent.
+     Megha only checks afterwards (OK, or flag a mistake with a note); if a phone could not save a sheet, the
+     supervisor page saves it.
+     v3: the supervisor (Megha) approves what the women send; approved sheets go straight into the Sheet
+     (Tracker v228, ?sup=1). Each woman sees her sheets as waiting / approved / sent back with the note,
+     and results after approval. On Megha's phone: how many are waiting, a reminder, and a button to the
+     supervisor page.
+     v2: each woman uses her own phone (name chosen once); paneer weighing sheet goes against the
+     previous day's production; Marathi cleaning & sanitising checklist from the plant schedule, ticks shared
+     through the Sheet (Plant_Cleaning) so every phone sees them, QA verify by Megha. Needs Tracker v227 script.
+     Gaavn Plant v1 — VillageOS by Teplu, Marathi app for the Saswad plant team.
+     1. Photograph the handwritten sheet (milk register, production sheet, ladi weights)
+     2. The same reader the Production Tracker uses reads it; the woman who wrote it
+        checks every figure in Marathi and corrects it
+     3. Sent to the Plant_Inbox tab of the production Sheet; the Tracker (v226+) opens it
+        for review and submit — nothing here writes to Milk or COGS directly
+     4. "Today's result": yield against target for each product, last 7 days, read aloud.
+        No money is shown on this app. -->
+<style>
+:root{--g:#1F3A26;--g2:#2E5A3A;--cream:#F7F4EC;--amber:#9A5F0E;--amber2:#E3A945;--red:#B3261E;--ok:#2E7D32;--line:#E5DCC6;--muted:#6B6558;}
+*{box-sizing:border-box;}
+body{margin:0;font-family:"Noto Sans Devanagari","Mukta",system-ui,sans-serif;background:var(--cream);color:#1d1b16;font-size:18px;line-height:1.45;}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5;}
+header b{font-size:20px;}
+#build-stamp{font-size:12px;opacity:.7;margin-left:6px;}
+#who-chip{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:20px;padding:6px 12px;font-size:15px;}
+main{padding:14px;max-width:640px;margin:0 auto;}
+.card{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;}
+h2{font-size:21px;margin:4px 0 10px;color:var(--g);}
+h3{font-size:18px;margin:2px 0 8px;}
+.big{display:flex;align-items:center;gap:14px;width:100%;padding:18px;border:0;border-radius:16px;background:var(--g);color:#fff;font-size:21px;margin:10px 0;text-align:left;font-family:inherit;}
+.big .ic{font-size:34px;}
+.big.alt{background:var(--amber);}
+.big.light{background:#fff;color:var(--g);border:2px solid var(--g);}
+.btn{border:0;border-radius:12px;padding:13px 18px;font-size:18px;background:var(--g);color:#fff;font-family:inherit;}
+.btn.sec{background:#fff;color:var(--g);border:2px solid var(--g);}
+.btn.warn{background:var(--amber);}
+.btn:disabled{opacity:.45;}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.names button{padding:18px 8px;font-size:20px;border-radius:14px;border:2px solid var(--g);background:#fff;color:var(--g);font-family:inherit;}
+.names button.on{background:var(--g);color:#fff;}
+label{display:block;font-size:15px;color:var(--muted);margin:8px 0 3px;}
+input[type=text],input[type=password],input[type=number],input[type=date]{width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:19px;font-family:inherit;background:#fff;}
+input.low{border-color:var(--amber2);background:#FFF6E0;}
+.fld{display:grid;grid-template-columns:1fr 120px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);}
+.fld span{font-size:16px;}
+.fld input{padding:9px;font-size:19px;text-align:right;}
+.fld.txt{grid-template-columns:1fr 1.4fr;}
+.fld.txt input{text-align:left;}
+.note{background:#FFF6E0;border:1.5px solid var(--amber2);border-radius:12px;padding:10px 12px;font-size:15px;}
+.bad{background:#FDECEA;border:1.5px solid var(--red);border-radius:12px;padding:10px 12px;font-size:16px;}
+.good{background:#E8F5E9;border:1.5px solid var(--ok);border-radius:12px;padding:10px 12px;font-size:16px;}
+.hint{font-size:14px;color:var(--muted);}
+img.prev{width:100%;border-radius:12px;margin-top:10px;}
+.res{border-radius:14px;padding:12px;margin:10px 0;border:2px solid var(--line);background:#fff;}
+.res.g{border-color:var(--ok);background:#F1F8F1;}
+.res.a{border-color:var(--amber2);background:#FFF8EA;}
+.res.r{border-color:var(--red);background:#FDF1F0;}
+.res .nm{font-size:20px;font-weight:700;}
+.res .fig{font-size:26px;font-weight:700;}
+.dots{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;}
+.dots span{font-size:13px;padding:3px 7px;border-radius:8px;background:#eee;}
+.dots span.g{background:#C8E6C9;} .dots span.a{background:#FFE0A3;} .dots span.r{background:#F8C4BF;}
+.hide{display:none !important;}
+.tabs{display:flex;gap:8px;margin:6px 0 2px;}
+.tabs button{flex:1;padding:10px;border-radius:10px;border:2px solid var(--g);background:#fff;color:var(--g);font-size:16px;font-family:inherit;}
+.tabs button.on{background:var(--g);color:#fff;}
+.sent{padding:8px 0;border-bottom:1px solid var(--line);font-size:16px;}
+</style>
+</head>
+<body>
+<header>
+  <div><b>गावन प्लांट</b><span id="build-stamp">v4</span></div>
+  <button id="who-chip" onclick="changeWho()">—</button>
+</header>
+<main>
+
+<!-- SETUP: once per phone (Sanjay sets it up) -->
+<section id="s-setup" class="hide">
+  <div class="card">
+    <h2>पहिल्यांदा सेटअप</h2>
+    <p class="hint">हा फोन एकदाच जोडायचा आहे. ट्रॅकरचा ॲक्सेस कोड टाका — शीट वाचणारी लिंक आपोआप येईल.</p>
+    <label>ॲक्सेस कोड (Access code)</label>
+    <input type="password" id="set-code" autocomplete="off">
+    <details style="margin-top:8px;"><summary class="hint">शीटची लिंक बदलायची असेल तर</summary>
+      <label>Tracker Apps Script /exec URL</label>
+      <input type="text" id="set-url">
+    </details>
+    <div class="row" style="margin-top:12px;"><button class="btn" onclick="doSetup()">जोडा</button></div>
+    <div id="set-msg" style="margin-top:10px;"></div>
+  </div>
+</section>
+
+<!-- WHO -->
+<section id="s-who" class="hide">
+  <div class="card">
+    <h2>हा फोन कोणाचा आहे?</h2>
+    <p class="hint">तुमचं नाव एकदाच निवडा. पुढच्या वेळी ॲप थेट उघडेल.</p>
+    <div class="names" id="names"></div>
+    <label style="margin-top:14px;">दुसरं नाव</label>
+    <div class="row"><input type="text" id="other-name" style="flex:1;"><button class="btn" onclick="pickName(document.getElementById('other-name').value)">ठीक</button></div>
+  </div>
+</section>
+
+<!-- HOME -->
+<section id="s-home" class="hide">
+  <div id="home-hello" class="card" style="background:var(--g);color:#fff;border:0;"></div>
+  <button class="big" onclick="startPhoto()"><span class="ic">📷</span><span>शीटचा फोटो काढा<br><small style="font-size:15px;opacity:.85;">दूध रजिस्टर · प्रोडक्शन शीट · लादी वजन</small></span></button>
+  <button class="big" style="background:var(--g2);" onclick="startPhoto('yield')"><span class="ic">⚖</span><span>पनीर वजन शीट<br><small style="font-size:15px;opacity:.85;">कालच्या पनीरचं वजन — उतारा आपोआप</small></span></button>
+  <button class="big" style="background:#2F5E7E;" onclick="show('clean');loadClean()"><span class="ic">🧽</span><span>स्वच्छता चेकलिस्ट<br><small style="font-size:15px;opacity:.85;">आज · हा आठवडा · हा महिना</small></span></button>
+  <button class="big alt" onclick="show('res');loadResults()"><span class="ic">📊</span><span>आजचा निकाल<br><small style="font-size:15px;opacity:.85;">उतारा किती आला? लक्ष्य गाठलं का?</small></span></button>
+  <button class="big light" onclick="show('sent');renderSent()"><span class="ic">📨</span><span>मी पाठवलेल्या शीट</span></button>
+  <div id="home-outbox"></div>
+  <div id="home-status"></div>
+  <div id="home-sup"></div>
+</section>
+
+<!-- PHOTO + READ -->
+<section id="s-photo" class="hide">
+  <div class="card">
+    <h2 id="ph-title">📷 शीटचा फोटो</h2>
+    <p class="hint" id="ph-hint">पूर्ण पान दिसेल असा, सरळ आणि उजेडात फोटो काढा. एका वेळी एक पान.</p>
+    <input type="file" id="ph-file" accept="image/*" capture="environment" onchange="phPick(event)" class="hide">
+    <button class="btn" onclick="document.getElementById('ph-file').click()" style="width:100%;">📷 फोटो काढा / निवडा</button>
+    <img id="ph-prev" class="prev hide">
+    <div class="row" style="margin-top:12px;">
+      <button class="btn warn" id="ph-go" onclick="phRead()" disabled>शीट वाचा</button>
+      <button class="btn sec" onclick="show('home')">मागे</button>
+    </div>
+    <div id="ph-status" style="margin-top:10px;"></div>
+  </div>
+</section>
+
+<!-- REVIEW -->
+<section id="s-review" class="hide">
+  <div class="card">
+    <h2>✔ आकडे तपासा</h2>
+    <p class="hint">कागदावर लिहिलेल्याशी प्रत्येक आकडा जुळवा. चुकीचा असेल तर तिथेच बदला. <b>पिवळे बॉक्स</b> — वाचताना शंका होती, ते नक्की तपासा.</p>
+    <div id="rv-body"></div>
+    <div class="row" style="margin-top:14px;">
+      <button class="btn" onclick="rvSend()">बरोबर आहे — पाठवा</button>
+      <button class="btn sec" onclick="show('photo')">पुन्हा फोटो</button>
+    </div>
+    <div id="rv-msg" style="margin-top:10px;"></div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="s-res" class="hide">
+  <div class="card">
+    <h2>📊 आपला निकाल</h2>
+    <p class="hint">प्रत्येक प्रॉडक्टमध्ये 100 लिटर दुधातून किती माल आला — आणि लक्ष्य किती आहे. हिरवं = लक्ष्य गाठलं.</p>
+    <div class="row"><button class="btn sec" onclick="loadResults()">↻ पुन्हा आणा</button><button class="btn warn" id="say-btn" onclick="sayResults()">🔊 ऐका</button><button class="btn sec" onclick="show('home')">मागे</button></div>
+    <div class="tabs" id="res-days"></div>
+    <div id="res-body" style="margin-top:8px;"></div>
+  </div>
+</section>
+
+<!-- CLEANING -->
+<section id="s-clean" class="hide">
+  <div class="card">
+    <h2>🧽 स्वच्छता व सॅनिटायझेशन</h2>
+    <p class="hint">गावन, पानवडी युनिटचं वेळापत्रक. जे काम केलं त्यावर ✔ करा — सगळ्यांच्या फोनवर दिसेल.</p>
+    <details class="note" style="margin:8px 0;"><summary><b>रसायनं आणि नियम</b></summary>
+      <div style="margin-top:6px;line-height:1.6;">
+      • कोमट पाणी (45–50°C) — आधी धुण्यासाठी<br>
+      • अल्कलाइन डिटर्जंट (फूड ग्रेड) — दुधाची चरबी व प्रोटीन काढण्यासाठी<br>
+      • ॲसिड क्लीनर (फूड ग्रेड) — मिल्क स्टोन / क्षार काढण्यासाठी (आठवड्यातून किंवा गरज असेल तेव्हा)<br>
+      • फूड ग्रेड सॅनिटायझर (पेरासेटिक ॲसिड / क्लोरीन / QAC) — शेवटचं सॅनिटायझिंग<br>
+      • फूड ग्रेड ल्युब्रिकंट — गरज असेल तिथे<br>
+      • <b>सॅनिटायझर किमान 10 मिनिटं लागू ठेवा.</b></div></details>
+    <div class="tabs" id="cl-tabs"></div>
+    <div id="cl-sum" style="margin:8px 0;"></div>
+    <div id="cl-body"></div>
+    <div id="cl-qa"></div>
+    <div class="row" style="margin-top:12px;"><button class="btn sec" onclick="loadClean()">↻ पुन्हा आणा</button><button class="btn sec" onclick="show('home')">मागे</button></div>
+    <div id="cl-msg" style="margin-top:8px;"></div>
+  </div>
+</section>
+
+<!-- SENT -->
+<section id="s-sent" class="hide">
+  <div class="card">
+    <h2>📨 पाठवलेल्या शीट</h2>
+    <div id="sent-body"></div>
+    <div class="row" style="margin-top:12px;"><button class="btn sec" onclick="show('home')">मागे</button></div>
+  </div>
+</section>
+
+</main>
+<script>
+var APP_VERSION = 4;
+var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwfmnZRcvGf1VrtAeDyOjvnQtB7C-6l3Pdk7xQPUciLceHhPPpS5dbswpUjJ-jHFaCj7w/exec';
+var NAMES = ['मेघा','अस्मिता','रंजना','मोनिका','शुभम','प्रथमेश'];
+var LS = window.localStorage;
+function g(k){ try{ return LS.getItem(k); }catch(e){ return null; } }
+function s(k,v){ try{ LS.setItem(k,v); }catch(e){} }
+function $(id){ return document.getElementById(id); }
+function esc(x){ return String(x==null?'':x).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];}); }
+function num(v){ var n=parseFloat(v); return isNaN(n)?null:n; }
+function url(){ return (g('gp_url')||DEFAULT_URL).trim(); }
+function code(){ return g('gp_code')||''; }
+function who(){ return g('gp_who')||''; }
+function todayISO(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+var MR_DIG='०१२३४५६७८९';
+function addDays(iso,n){ var p=String(iso).split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]+n);
+  return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function mrDate(iso){ var p=String(iso||'').split('-'); if(p.length!==3) return iso||'';
+  var M=['जानेवारी','फेब्रुवारी','मार्च','एप्रिल','मे','जून','जुलै','ऑगस्ट','सप्टेंबर','ऑक्टोबर','नोव्हेंबर','डिसेंबर'];
+  return parseInt(p[2],10)+' '+M[parseInt(p[1],10)-1]; }
+
+function show(n){
+  ['setup','who','home','photo','review','res','sent','clean'].forEach(function(x){ $('s-'+x).classList.toggle('hide', x!==n); });
+  if(n==='home') renderHome();
+  window.scrollTo(0,0);
+}
+
+/* ── setup: access code → shared settings (reader link + key) ───────── */
+async function doSetup(){
+  var c=$('set-code').value.trim(), u=($('set-url').value||'').trim()||DEFAULT_URL;
+  var m=$('set-msg'); m.innerHTML='⏳ तपासत आहे…';
+  try{
+    var r=await fetch(u+'?action=gfGetSettings&code='+encodeURIComponent(c)+'&_t='+Date.now(),{cache:'no-store'});
+    var j=await r.json();
+    if(!j.ok){ m.innerHTML='<div class="bad">कोड चुकीचा आहे. पुन्हा टाका.</div>'; return; }
+    var st=j.settings||{}, ru=(st.gf_reader_url||{}).v||'', rk=(st.gf_reader_secret||{}).v||'';
+    if(!ru||!rk){ m.innerHTML='<div class="bad">शीट वाचणारी लिंक ट्रॅकरमध्ये सेट नाही. (Tracker → Read Sheet → Setup)</div>'; return; }
+    s('gp_code',c); s('gp_url',u); s('gp_reader_url',ru); s('gp_reader_secret',rk);
+    m.innerHTML='<div class="good">✓ जोडलं!</div>';
+    setTimeout(function(){ who()?show('home'):(renderNames(),show('who')); },600);
+  }catch(e){ m.innerHTML='<div class="bad">इंटरनेट नाही किंवा लिंक चुकीची — '+esc(e.message)+'</div>'; }
+}
+/* the reader link can change in the Tracker; pick up the new one quietly */
+async function refreshReader(){
+  if(!code()) return;
+  try{ var r=await fetch(url()+'?action=gfGetSettings&code='+encodeURIComponent(code())+'&_t='+Date.now(),{cache:'no-store'});
+    var j=await r.json(); if(!j.ok) return; var st=j.settings||{};
+    if((st.gf_reader_url||{}).v) s('gp_reader_url',st.gf_reader_url.v);
+    if((st.gf_reader_secret||{}).v) s('gp_reader_secret',st.gf_reader_secret.v);
+    s('gp_sup_name',(st.gf_supervisor_name||{}).v||''); s('gp_sup_link',(st.gf_sup_link||{}).v||'');
+  }catch(e){}
+}
+
+/* ── who ──────────────────────────────────────────────────────────── */
+function renderNames(){
+  $('names').innerHTML=NAMES.map(function(n){ return '<button class="'+(n===who()?'on':'')+'" onclick="pickName(\''+n+'\')">'+n+'</button>'; }).join('');
+}
+function changeWho(){
+  if(who() && !confirm('हा फोन '+who()+' चा आहे. नाव बदलायचं आहे का?')) return;
+  renderNames(); show('who');
+}
+function pickName(n){ n=String(n||'').trim(); if(!n) return; s('gp_who',n); $('who-chip').textContent='👤 '+n; show('home'); }
+
+function renderHome(){
+  $('who-chip').textContent='👤 '+(who()||'नाव?');
+  var h=new Date().getHours(), gr=h<12?'सुप्रभात':(h<17?'नमस्कार':'शुभ संध्या');
+  $('home-hello').innerHTML='<div style="font-size:22px;">'+gr+', '+esc(who())+' 🙏</div><div style="opacity:.85;font-size:15px;">आज '+mrDate(todayISO())+'</div>';
+  var ob=outbox();
+  renderStatus(); renderSup();
+  $('home-outbox').innerHTML = ob.length ? '<div class="note">⏳ '+ob.length+' नोंदी अजून पाठवायच्या आहेत — इंटरनेट आल्यावर आपोआप जातील. <button class="btn" style="padding:8px 12px;font-size:15px;margin-top:6px;" onclick="flush(true)">आत्ता पाठवा</button></div>' : '';
+}
+
+/* ── photo + read ─────────────────────────────────────────────────── */
+var PH_IMG=null, RD=null;
+var PH_MODE='sheet';
+function startPhoto(mode){ PH_MODE=mode||'sheet';
+  $('ph-title').textContent = PH_MODE==='yield' ? '⚖ पनीर वजन शीट' : '📷 शीटचा फोटो';
+  $('ph-hint').textContent = PH_MODE==='yield'
+    ? 'लादींच्या वजनाच्या शीटचा पूर्ण फोटो काढा. हे वजन कालच्या (बनवलेल्या दिवसाच्या) उत्पादनात जाईल.'
+    : 'पूर्ण पान दिसेल असा, सरळ आणि उजेडात फोटो काढा. एका वेळी एक पान.';
+  PH_IMG=null; $('ph-prev').classList.add('hide'); $('ph-go').disabled=true; $('ph-status').innerHTML=''; $('ph-file').value=''; show('photo'); }
+function phPick(e){
+  var f=e.target.files[0]; if(!f) return;
+  var img=new Image();
+  img.onload=function(){
+    var MAX=1600,w=img.width,h=img.height;
+    if(Math.max(w,h)>MAX){ var sc=MAX/Math.max(w,h); w=Math.round(w*sc); h=Math.round(h*sc); }
+    var c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
+    var d=c.toDataURL('image/jpeg',0.88); PH_IMG=d.split(',')[1];
+    $('ph-prev').src=d; $('ph-prev').classList.remove('hide'); $('ph-go').disabled=false;
+  };
+  img.src=URL.createObjectURL(f);
+}
+async function phRead(){
+  var ru=g('gp_reader_url'), rk=g('gp_reader_secret');
+  if(!ru||!rk){ $('ph-status').innerHTML='<div class="bad">हा फोन अजून जोडलेला नाही — सेटअप करा.</div>'; return; }
+  $('ph-go').disabled=true; $('ph-status').innerHTML='⏳ वाचत आहे… 10–20 सेकंद थांबा';
+  try{
+    var r=await fetch(ru,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg'})});
+    var j=await r.json();
+    if(j.error){ $('ph-status').innerHTML='<div class="bad">वाचता आलं नाही. फोटो पुन्हा काढा.<br><span class="hint">'+esc(j.error)+'</span></div>'; return; }
+    RD=j.data||{}; renderReview(); show('review');
+  }catch(e){ $('ph-status').innerHTML='<div class="bad">इंटरनेट नाही. थोड्या वेळाने पुन्हा "शीट वाचा" दाबा.</div>'; }
+  finally{ $('ph-go').disabled=false; }
+}
+
+/* ── review in Marathi ────────────────────────────────────────────── */
+var VENDOR={V1:'दिपक भिसे (V1)',V2:'योगेश दिघे (V2)',V3:'मेघमल्हार (V3)',V4:'कुंभार डेअरी (V4)'};
+var MILK={CM:'गाईचं दूध',BM:'म्हशीचं दूध',SM:'स्किम दूध',MM:'स्किम दूध'};
+var LBL={
+  qty_litres:'दूध (लिटर)', fat:'फॅट', snf:'SNF', supplier:'कोणाकडून', collection:'कलेक्शन', source:'दूध प्रकार',
+  milk_separated_litres:'सेपरेट केलेलं दूध (लिटर)', cream_out_kg:'क्रीम निघालं (किलो)',
+  cm_litres:'गाईचं दूध (लिटर)', bm_litres:'म्हशीचं दूध (लिटर)', sm_litres:'स्किम दूध (लिटर)', cream_kg:'क्रीम (किलो)',
+  smp_kg:'SMP पावडर (किलो)', aa_ml:'A.A. (मि.ली.)', ps_kg:'PS (किलो)', cacl2_kg:'कॅल्शियम (किलो)', water_litres:'पाणी (लिटर)',
+  gas_kg:'गॅस वापरला (किलो)', gas_start_kg:'गॅस आधी (किलो)', gas_end_kg:'गॅस नंतर (किलो)', curd_kg:'दही (किलो)',
+  syrup_litres:'साखर सिरप (लिटर)', syrup_kg:'साखर सिरप (किलो)', pulp_kg:'आंबा पल्प (किलो)', salt_kg:'मीठ (किलो)',
+  binder_gm:'बाइंडर (ग्रॅम)', culture_pouches:'कल्चर पाऊच', flavour_qty:'फ्लेवर', flavour_unit:'फ्लेवर एकक', sugar_kg:'साखर (किलो)',
+  ladi_count:'लादी संख्या', jars:'जार', kg:'माल (किलो)', litres:'माल (लिटर)', cups:'कप', bottles_500ml:'500 मि.ली. बाटल्या',
+  bottles_1l:'1 लिटर बाटल्या', pouches_1l:'1 लिटर पाऊच', pouches_500ml:'500 मि.ली. पाऊच', tins:'डबे', chakka_kg:'चक्का (किलो)', chakka:'चक्का (किलो)',
+  weights_kg:'लादी वजन (किलो)', spoiled:'दूध खराब झालं', name:'नाव', qty:'प्रमाण', unit:'एकक', written_total:'लिहिलेली एकूण (किलो)'
+};
+function prodMr(name){
+  var n=String(name||'').toLowerCase();
+  var t=function(x){ return n.indexOf(x)>=0; };
+  if(String(name||'').indexOf('तूप')>=0||t('ghee')||t('ghi')) return 'तूप';
+  if(t('chakk')||t('shrikhand')) return 'चक्का';
+  if(t('lassi')) return t('mango')||t('aam')?'मँगो लस्सी':'स्वीट लस्सी';
+  if((t('curd')||t('dahi'))&&(t('lite')||t('light'))) return 'लाईट दही (जार)';
+  if(t('curd')||t('dahi')) return 'ताजं दही';
+  if(t('chaas')||t('chach')||t('taak')||t('buttermilk')) return 'ताक';
+  if(t('khoya')||t('khawa')||t('khova')||t('mawa')) return 'खवा';
+  if(t('malai')) return 'मलाई पनीर';
+  if(t('low fat')||t('lowfat')) return 'लो फॅट पनीर';
+  if(t('paneer')) return 'मेड फॅट पनीर';
+  return '';
+}
+var LOW=[];
+/* the reader names unsure fields as "products[0].inputs.cream_kg" (or just "cream_kg") */
+function isLow(path){ return LOW.some(function(p){ p=String(p).replace(/\[(\d+)\]/g,'.$1').replace(/^\./,'');
+  if(p===path) return true;
+  if(p.indexOf('.')<0) return path.split('.').pop()===p;
+  return path.slice(-(p.length+1))==='.'+p; }); }
+function fld(path,key,val){
+  if(val===undefined) val=null;
+  var lbl=LBL[key]||key, low=isLow(path)?' low':'';
+  if(typeof val==='number' || val===null || /^-?\d+(\.\d+)?$/.test(String(val)))
+    return '<div class="fld"><span>'+esc(lbl)+'</span><input type="number" step="any" inputmode="decimal" class="'+low+'" data-p="'+esc(path)+'" data-t="n" value="'+(val==null?'':esc(val))+'"></div>';
+  if(typeof val==='boolean') return '<div class="fld"><span>'+esc(lbl)+'</span><input type="checkbox" data-p="'+esc(path)+'" data-t="b" '+(val?'checked':'')+' style="width:28px;height:28px;justify-self:end;"></div>';
+  return '<div class="fld txt"><span>'+esc(lbl)+'</span><input type="text" class="'+low+'" data-p="'+esc(path)+'" data-t="s" value="'+esc(val)+'"></div>';
+}
+function fieldsOf(obj,base){
+  var h=''; Object.keys(obj||{}).forEach(function(k){
+    var v=obj[k], p=base+'.'+k;
+    if(v && typeof v==='object' && !Array.isArray(v)){ h+=fieldsOf(v,p); return; }
+    if(Array.isArray(v)){
+      v.forEach(function(x,i){ if(x && typeof x==='object') h+='<div class="hint" style="margin-top:6px;">'+esc(LBL[k]||k)+' '+(i+1)+'</div>'+fieldsOf(x,p+'.'+i);
+                               else h+=fld(p+'.'+i,k,x); });
+      return;
+    }
+    h+=fld(p,k,v);
+  }); return h;
+}
+function renderReview(){
+  var d=RD||{}; LOW=(d.low_confidence_fields||[]).map(String);
+  var h='';
+  var w=(d.warnings||[]);
+  if(LOW.length||w.length) h+='<div class="note">⚠ वाचताना शंका होती: '+LOW.length+' बॉक्स पिवळे आहेत.'+(w.length?'<br><span class="hint">'+w.map(esc).join('<br>')+'</span>':'')+'</div>';
+  var dt=(d.date&&/^\d{4}-\d{2}-\d{2}$/.test(d.date))?d.date:'';
+  if(dt && dt.slice(0,4)!==String(new Date().getFullYear())){ var c=new Date().getFullYear()+dt.slice(4); if(c>todayISO()) c=(new Date().getFullYear()-1)+dt.slice(4); dt=c; }
+  if(PH_MODE==='yield'){
+    /* paneer is cut and weighed the next day: the weights belong to the day before the sheet's date */
+    var made= d.sheet_kind==='paneer_weights' ? (dt||todayISO()) : addDays(dt||todayISO(),-1);
+    h+='<div class="card" style="margin:10px 0;"><h3>📅 हे पनीर कोणत्या दिवशी बनवलं?</h3>'
+      +'<p class="hint">शीटवरची तारीख '+(dt?mrDate(dt):'वाचता आली नाही')+'. पनीर आदल्या दिवशी बनतं, म्हणून हे वजन <b>'+mrDate(made)+'</b> च्या उत्पादनात जाईल. चुकीचं असेल तर बदला.</p>'
+      +'<input type="date" id="rv-date" value="'+made+'" max="'+todayISO()+'"></div>';
+  } else
+  h+='<div class="card" style="margin:10px 0;"><h3>📅 शीटवरची तारीख</h3><input type="date" id="rv-date" value="'+(dt||todayISO())+'" max="'+todayISO()+'">'
+    +(dt?'':'<div class="bad" style="margin-top:6px;">तारीख वाचता आली नाही — बरोबर तारीख निवडा.</div>')+'</div>';
+  if(PH_MODE!=='yield') (d.milk_received||[]).forEach(function(m,i){
+    var col=String(m.collection||'').toUpperCase(), src=String(m.source||'').toUpperCase().replace(/[^A-Z]/g,'');
+    h+='<div class="card" style="margin:10px 0;"><h3>🥛 '+esc(VENDOR[col]||m.supplier||col||'दूध')+' — '+esc(MILK[src]||m.source||'')+'</h3>'
+      + fieldsOf({qty_litres:m.qty_litres, fat:m.fat, snf:m.snf},'milk_received.'+i)
+      + fld('milk_received.'+i+'.spoiled','spoiled',!!m.spoiled) + '</div>';
+  });
+  if(PH_MODE!=='yield' && d.separation && Object.keys(d.separation).length)
+    h+='<div class="card" style="margin:10px 0;"><h3>🌀 सेपरेशन</h3>'+fieldsOf(d.separation,'separation')+'</div>';
+  (d.ladi_weights||[]).forEach(function(L,i){
+    h+='<div class="card" style="margin:10px 0;"><h3>⚖ लादी वजन — '+esc(prodMr(L.product)||L.product||'')+'</h3>'
+      + fieldsOf({weights_kg:L.weights_kg||[]},'ladi_weights.'+i)
+      + (L.written_total!=null?fld('ladi_weights.'+i+'.written_total','written_total',L.written_total):'')+'</div>';
+  });
+  (d.products||[]).forEach(function(p,i){
+    if(p.made_today===false || PH_MODE==='yield') return;
+    h+='<div class="card" style="margin:10px 0;"><h3>🧀 '+esc(prodMr(p.name)||'')+' <span class="hint">('+esc(p.name||'')+')</span></h3>'
+      + '<div class="hint">वापरलं</div>'+fieldsOf(p.inputs||{},'products.'+i+'.inputs')
+      + '<div class="hint" style="margin-top:8px;">तयार झालं</div>'+fieldsOf(p.output||{},'products.'+i+'.output')+'</div>';
+  });
+  if(PH_MODE==='yield' && !(d.ladi_weights||[]).length)
+    h+='<div class="bad">या फोटोत लादींचं वजन सापडलं नाही. वजनाच्या शीटचा फोटो पुन्हा काढा.</div>';
+  if(!(d.milk_received||[]).length && !(d.products||[]).length && !(d.ladi_weights||[]).length && !d.separation)
+    h+='<div class="bad">या फोटोत काहीच आकडे वाचता आले नाहीत. पुन्हा फोटो काढा.</div>';
+  $('rv-body').innerHTML=h;
+  $('rv-msg').innerHTML='';
+}
+function setPath(o,path,v){ var ks=path.split('.'); for(var i=0;i<ks.length-1;i++){ var k=ks[i]; if(o[k]==null) o[k]=/^\d+$/.test(ks[i+1])?[]:{}; o=o[k]; } o[ks[ks.length-1]]=v; }
+function collect(){
+  var d=JSON.parse(JSON.stringify(RD||{}));
+  document.querySelectorAll('#rv-body [data-p]').forEach(function(el){
+    var t=el.getAttribute('data-t'), v;
+    if(t==='n') v=el.value===''?null:num(el.value); else if(t==='b') v=el.checked; else v=el.value;
+    setPath(d,el.getAttribute('data-p'),v);
+  });
+  d.date=$('rv-date').value||todayISO();
+  if(PH_MODE==='yield') d={date:d.date, ladi_weights:d.ladi_weights||[], warnings:d.warnings||[], low_confidence_fields:d.low_confidence_fields||[], sheet_kind:'paneer_weights'};
+  return d;
+}
+
+/* ── send (with an outbox: no signal at the plant is normal) ─────── */
+function outbox(){ try{ return JSON.parse(g('gp_outbox')||'[]'); }catch(e){ return []; } }
+function saveOutbox(a){ s('gp_outbox',JSON.stringify(a)); }
+function sentLog(){ try{ return JSON.parse(g('gp_sent')||'[]'); }catch(e){ return []; } }
+function addSent(x){ var a=sentLog(); a.unshift(x); s('gp_sent',JSON.stringify(a.slice(0,40))); }
+async function post(item){
+  var body = item.payload ? Object.assign({code:code()}, item.payload)
+    : {type:'GF_PLANT_SHEET',code:code(),id:item.id,rev:item.rev||'',date:item.date,by:item.by,kind:item.kind||'sheet',data:item.data};
+  var r=await fetch(url(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(body)});
+  var j=await r.json();
+  if(!j.ok) throw new Error(j.error||'not ok');
+  return j;
+}
+var CORR=null;   /* {id} when she is correcting a sheet she sent */
+var SEND_TOK=null;
+async function rvSend(){
+  var d=collect();
+  var id = CORR ? CORR.id : 'PS'+Date.now()+Math.floor(Math.random()*1000);
+  var item={id:id, rev:'r'+Date.now(), date:d.date, by:who(), kind:PH_MODE, data:d, at:new Date().toISOString()};
+  var tok=SEND_TOK=item.rev;   /* only the latest send may write the message on the screen */
+  var m={set innerHTML(h){ if(SEND_TOK===tok) $('rv-msg').innerHTML=h; }};
+  m.innerHTML='⏳ पाठवत आहे…';
+  keepItem(item);
+  var back='<div class="row" style="margin-top:8px;"><button class="btn" onclick="show(\'res\');loadResults()">📊 निकाल पाहा</button><button class="btn sec" onclick="show(\'home\')">होम</button></div>';
+  try{ await post(item); addSent({id:item.id,date:item.date,at:item.at,ok:true,kind:item.kind}); }
+  catch(e){
+    if(/access/.test(e.message)){ m.innerHTML='<div class="bad">ॲक्सेस कोड बदलला आहे — सरांना सांगा.</div>'; return; }
+    var a=outbox(); a.push(item); saveOutbox(a); addSent({id:item.id,date:item.date,at:item.at,ok:false,kind:item.kind});
+    m.innerHTML='<div class="note">इंटरनेट नाही — शीट फोनमध्ये ठेवली आहे. इंटरनेट आल्यावर आपोआप जाईल आणि सिस्टममध्ये पडेल.</div>'+back; CORR=null; return; }
+  CORR=null;
+  setMy(item.id,{status:'new',date:item.date,kind:item.kind});
+  m.innerHTML='<div class="note">✓ पाठवलं. ⏳ सिस्टममध्ये टाकत आहे… (एखादं मिनिट)</div>';
+  try{ await commitItem(item);
+       setMy(item.id,{status:'saved',date:item.date,kind:item.kind});
+       m.innerHTML='<div class="good">✅ सिस्टममध्ये गेलं! धन्यवाद, '+esc(who())+'. तुमचा निकाल आता 📊 मध्ये दिसेल.</div>'+back; }
+  catch(e){ m.innerHTML='<div class="note">📨 पाठवलं. सिस्टममध्ये थोड्या वेळात जाईल — तुम्हाला काही करायची गरज नाही.</div>'+back; }
+}
+/* the sheets she sent, kept on the phone so she can correct them */
+function myItems(){ try{ return JSON.parse(g('gp_items')||'{}')||{}; }catch(e){ return {}; } }
+function keepItem(it){ var m=myItems(); m[it.id]={id:it.id,rev:it.rev,date:it.date,by:it.by,kind:it.kind,data:it.data,at:it.at};
+  var ks=Object.keys(m).sort(function(a,b){ return String(m[b].at)<String(m[a].at)?-1:1; }); var o={}; ks.slice(0,30).forEach(function(k){ o[k]=m[k]; }); s('gp_items',JSON.stringify(o)); }
+function setMy(id,v){ MY_ST[id]=Object.assign(MY_ST[id]||{},v); s('gp_my_st',JSON.stringify(MY_ST)); }
+async function openCorrection(id){
+  var it=myItems()[id];
+  if(!it){ try{ var r=await fetch(url()+'?action=getPlantInbox&code='+encodeURIComponent(code())+'&id='+encodeURIComponent(id)+'&_t='+Date.now(),{cache:'no-store'});
+              var j=await r.json(); var x=(j.items||[])[0]; if(x) it={id:x.id,kind:x.kind,date:x.date,data:x.data}; }catch(e){} }
+  if(!it || !it.data){ alert('ही शीट फोनवर नाही आणि इंटरनेटही नाही. नंतर प्रयत्न करा.'); return; }
+  CORR={id:id}; PH_MODE=it.kind==='yield'?'yield':'sheet'; RD=JSON.parse(JSON.stringify(it.data));
+  renderReview(); show('review');
+  $('rv-msg').innerHTML='<div class="note">✏ तुम्ही '+esc(mrDate(it.date))+' ची शीट दुरुस्त करत आहात. चुकीचा आकडा बदला आणि "पाठवा" दाबा — सिस्टममध्ये जुना आकडा बदलेल.</div>';
+}
+
+/* ── the Production Tracker, hidden, saves her sheet into the system ── */
+var CM={frame:null, ready:false, pending:{}};
+function trackerBase(){ var o=g('gp_tracker_url'); if(o) return o; var l=g('gp_sup_link')||'https://sanjbhat266.github.io/gaavnfresh-tracker/?sup=1'; return l.split('?')[0].split('#')[0]; }
+function ensureFrame(){
+  if(CM.frame) return;
+  var f=document.createElement('iframe'); f.id='gp-tracker'; f.setAttribute('aria-hidden','true');
+  f.style.cssText='position:fixed;left:-2000px;top:0;width:800px;height:600px;border:0;opacity:0;pointer-events:none;';
+  f.src=trackerBase()+'?embed=1#gpcode='+encodeURIComponent(code());
+  document.body.appendChild(f); CM.frame=f;
+}
+window.addEventListener('message', function(ev){
+  if(!CM.frame || ev.source!==CM.frame.contentWindow) return;
+  var m=ev.data||{}; if(m.gp!=='tracker') return;
+  if(m.kind==='ready'){ CM.ready=true; Object.keys(CM.pending).forEach(function(id){ sendCommit(CM.pending[id].item); }); }
+  if(m.kind==='committed'){ var p=CM.pending[m.id]; if(!p) return; delete CM.pending[m.id]; clearTimeout(p.t);
+    if(m.ok) p.res(m); else p.rej(new Error(m.msg||'not saved')); }
+});
+function sendCommit(item){ try{ CM.frame.contentWindow.postMessage({gp:'plant',kind:'commit',code:code(),item:item},'*'); }catch(e){} }
+function commitItem(item){
+  ensureFrame();
+  return new Promise(function(res,rej){
+    var old=CM.pending[item.id]; if(old){ clearTimeout(old.t); old.rej(new Error('replaced')); }
+    var p={item:item,res:res,rej:rej}; p.t=setTimeout(function(){ if(CM.pending[item.id]===p){ delete CM.pending[item.id]; rej(new Error('timeout')); } }, 150000);
+    CM.pending[item.id]=p;
+    if(CM.ready) sendCommit(item);
+  });
+}
+/* sheets of hers that never made it into the system: try again when the app opens */
+async function retryMine(){
+  var mine=myItems();
+  var todo=Object.keys(MY_ST).filter(function(id){ return MY_ST[id].status==='new' && mine[id]; });
+  for(var i=0;i<todo.length;i++){ try{ await commitItem(mine[todo[i]]); setMy(todo[i],{status:'saved'}); }catch(e){} }
+  if(todo.length && !$('s-home').classList.contains('hide')) renderStatus();
+}
+var _flushing=false;
+async function flush(force){
+  if(_flushing) return; var a=outbox(); if(!a.length) return; _flushing=true;
+  var left=[];
+  var sent=[];
+  for(var i=0;i<a.length;i++){ try{ await post(a[i]); if(!a[i].payload){ markSent(a[i].id); sent.push(a[i]); } }catch(e){ left.push(a[i]); } }
+  /* v4: a sheet that waited for the internet now goes into the system too */
+  sent.forEach(function(it){ setMy(it.id,{status:'new',date:it.date,kind:it.kind}); commitItem(it).then(function(){ setMy(it.id,{status:'saved'}); if(!$('s-home').classList.contains('hide')) renderStatus(); }).catch(function(){}); });
+  saveOutbox(left); _flushing=false;
+  if(!$('s-home').classList.contains('hide')) renderHome();
+}
+function markSent(id){ var a=sentLog(); a.forEach(function(x){ if(x.id===id) x.ok=true; }); s('gp_sent',JSON.stringify(a)); }
+function stIcon(x){ var st=MY_ST[x.id]; if(!x.ok) return '⏳ फोनमध्ये'; if(!st) return '📨 पाठवलं';
+  var t=st.status; return (t==='verified'||t==='done')?'✅✔ तपासलं':(t==='flagged'||t==='returned')?'⚑ चूक दाखवली':t==='saved'?'✅ सिस्टममध्ये':'🕓 सिस्टममध्ये जायचं'; }
+function renderSent(){
+  var a=sentLog();
+  $('sent-body').innerHTML = a.length ? a.map(function(x){ var st=MY_ST[x.id]||{};
+    return '<div class="sent">'+stIcon(x)+' · '+(x.kind==='yield'?'⚖ पनीर वजन · ':'📷 शीट · ')+esc(mrDate(x.date))
+      +' <span class="hint">· '+esc(x.at?new Date(x.at).toTimeString().slice(0,5):'')+' ला'+(st.approvedBy&&st.status==='done'?' · '+esc(st.approvedBy):'')+'</span>'
+      +((st.status==='returned'||st.status==='flagged')?'<div class="bad" style="margin-top:4px;">मेघा ताई: '+esc(st.note||'')+'</div>':'')
+      +(x.ok?' <button class="btn sec" style="padding:4px 10px;font-size:14px;margin-top:4px;" onclick="openCorrection(\''+x.id+'\')">✏ दुरुस्त करा</button>':'')+'</div>'; }).join('') : '<div class="hint">अजून काही पाठवलं नाही.</div>';
+  loadMine(true);
+}
+
+/* ── results: yield against target, no money ────────────────────────── */
+/* COGS_Daily row: 0 date · 1 product · 2 yield · … · 12 actual yield % · 13 standard % · 14 variance */
+var PMR={'Med Fat Paneer':'मेड फॅट पनीर','Low Fat Paneer':'लो फॅट पनीर','Lite Paneer':'लाईट पनीर','Malai Paneer':'मलाई पनीर',
+  'Lite Curd':'लाईट दही','Fresh Curd (Intermediate)':'ताजं दही','Chaach Curd (Intermediate)':'ताकाचं दही','Lassi Curd (Intermediate)':'लस्सीचं दही',
+  'Chakka':'चक्का','Chaach (L)':'ताक','Sweet Lassi':'स्वीट लस्सी','Mango Lassi':'मँगो लस्सी','CM Khoya':'गाईचा खवा','Std Khoya':'स्टँडर्ड खवा','Ghee':'तूप'};
+var PUNIT={'Lite Curd':'जार','Chaach (L)':'लिटर','Sweet Lassi':'कप','Mango Lassi':'कप'};
+var TIP={
+  paneer:'दुधाचं तापमान, बॅचचा आकार, दाबण्याची वेळ आणि रिवर्क — प्रोटोकॉलप्रमाणे झालं का ते पाहा.',
+  curd:'विरजण किती टाकलं आणि तापमान बरोबर होतं का ते पाहा.',
+  khoya:'आच आणि ढवळणं — खवा करपला किंवा कच्चा राहिला का ते पाहा.',
+  ghee:'क्रीमचं वजन आणि तूप काढताना आच तपासा.',
+  drink:'दही, पाणी आणि भरलेल्या बाटल्या/कप यांची मोजणी पुन्हा पाहा.'};
+function family(p){ if(/Paneer/.test(p)) return 'paneer'; if(/Khoya/.test(p)) return 'khoya'; if(p==='Ghee') return 'ghee'; if(/Lassi|Chaach \(L\)/.test(p)) return 'drink'; return 'curd'; }
+var RES=null, RES_DAY=null;
+function isoFromDMY(s){ var p=String(s).split('/'); return p.length===3?p[2]+'-'+('0'+p[1]).slice(-2)+'-'+('0'+p[0]).slice(-2):s; }
+function band(act,std){ if(!(std>0)||act==null) return ''; var r=act/std; return r>=0.995?'g':(r>=0.96?'a':'r'); }
+async function loadResults(){
+  $('res-body').innerHTML='⏳ आणत आहे…';
+  try{
+    var r=await fetch(url()+'?action=getHistory&_t='+Date.now(),{cache:'no-store'}); var j=await r.json();
+    var by={};
+    (j.rows||[]).forEach(function(row){
+      var p=String(row[1]||''); if(!PMR[p]) return;
+      var iso=isoFromDMY(row[0]); var y=num(row[2]), a=num(row[12]), st=num(row[13]);
+      if(!(y>0)) return;
+      (by[iso]=by[iso]||[]).push({p:p,y:y,act:a,std:st});
+    });
+    RES=by; var days=Object.keys(by).sort().reverse().slice(0,7);
+    RES_DAY=days[0]||null;
+    renderRes();
+  }catch(e){ $('res-body').innerHTML='<div class="bad">इंटरनेट नाही — नंतर पुन्हा पाहा.</div>'; }
+}
+function renderRes(){
+  var days=Object.keys(RES||{}).sort().reverse().slice(0,7);
+  if(!days.length){ $('res-body').innerHTML='<div class="hint">अजून निकाल नाही. सर शीट भरल्यावर इथे दिसेल.</div>'; $('res-days').innerHTML=''; return; }
+  $('res-days').innerHTML=days.slice(0,3).map(function(d){ return '<button class="'+(d===RES_DAY?'on':'')+'" onclick="RES_DAY=\''+d+'\';renderRes()">'+mrDate(d)+'</button>'; }).join('');
+  var list=RES[RES_DAY]||[], h='<div class="hint">'+mrDate(RES_DAY)+' ला बनलेला माल</div>';
+  list.forEach(function(x){
+    var b=band(x.act,x.std), u=PUNIT[x.p]||'किलो';
+    var hist=days.slice().reverse().map(function(d){ var o=(RES[d]||[]).filter(function(z){return z.p===x.p;})[0];
+      return o&&o.act!=null?'<span class="'+band(o.act,o.std)+'">'+mrDate(d).split(' ')[0]+': '+o.act.toFixed(1)+'</span>':''; }).join('');
+    h+='<div class="res '+b+'"><div class="nm">'+esc(PMR[x.p])+'</div>'
+      + '<div>बनलं: <b>'+(+x.y.toFixed(2))+' '+u+'</b></div>'
+      + (x.act!=null?'<div>100 लिटर दुधातून: <span class="fig">'+x.act.toFixed(1)+'</span>'+(x.std?' &nbsp;<span class="hint">लक्ष्य '+(+x.std).toFixed(1)+'</span>':'')+'</div>':'')
+      + (b==='g'?'<div style="color:var(--ok);">👏 लक्ष्य गाठलं!</div>':'')
+      + (b==='a'?'<div style="color:var(--amber);">जवळजवळ — थोडं कमी. '+TIP[family(x.p)]+'</div>':'')
+      + (b==='r'?'<div style="color:var(--red);">लक्ष्यापेक्षा कमी. '+TIP[family(x.p)]+'</div>':'')
+      + (hist?'<div class="dots">'+hist+'</div>':'')+'</div>';
+  });
+  $('res-body').innerHTML=h;
+}
+function sayResults(){
+  if(!('speechSynthesis' in window)){ alert('या फोनवर आवाज सुविधा नाही'); return; }
+  var list=(RES&&RES[RES_DAY])||[]; if(!list.length) return;
+  var t=mrDate(RES_DAY)+' चा निकाल. ';
+  list.forEach(function(x){ var b=band(x.act,x.std);
+    t+=PMR[x.p]+': शंभर लिटर दुधातून '+(x.act!=null?x.act.toFixed(1):'')+(x.std?', लक्ष्य '+(+x.std).toFixed(1):'')+'. '
+      +(b==='g'?'लक्ष्य गाठलं. ':(b?'लक्ष्यापेक्षा कमी. ':'')); });
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(t); var vs=speechSynthesis.getVoices();
+  var v=vs.filter(function(x){return /^mr/i.test(x.lang);})[0]||vs.filter(function(x){return /^hi/i.test(x.lang);})[0];
+  if(v){ u.voice=v; u.lang=v.lang; } else u.lang='mr-IN';
+  u.rate=0.9; speechSynthesis.speak(u);
+}
+
+
+/* ── cleaning & sanitising checklist (from GAAVN Weekly Cleaning & Sanitising Schedule, Panvadi) ──
+   f: D = every day (incl. every shift / after every batch / after use), W = once a week, M = once a month.
+   Ticks are stored in the Sheet (Plant_Cleaning) per period so every phone sees the same state:
+   D<date>, W<monday>, M<yyyy-mm>. */
+var CL_AREAS=[
+ ['p','पॅकिंग व स्टोअर रूम'],['s','लहान प्रोसेसिंग रूम'],['l','मोठा प्रोसेसिंग एरिया'],
+ ['r','दूध स्वीकार विभाग'],['t','स्टोअर / साठवण'],['o','ऑफिस'],['x','बाहेरील परिसर']];
+var M_={det:'डिटर्जंटने धुवा',mop:'झाडा व ओल्या कपड्याने पुसा',glass:'ग्लास क्लीनरने पुसा',
+ vac:'पुसा, संपर्क भाग काढून स्वच्छ करा',flush:'कोमट पाणी व मंजूर द्रावणाने फ्लश करा',ws:'धुवा व सॅनिटाइज करा',
+ def:'डीफ्रॉस्ट करून स्वच्छ करा',scrub:'घासून धुवा',dry:'कोरडे स्वच्छ करा',cop:'भाग काढून धुवा (COP)',cip:'जागेवर धुवा (CIP)',
+ cipcop:'CIP / COP',dwipe:'कोरड्या कपड्याने पुसा',alc:'अल्कोहोलने पुसा',wss:'धुवा, घासा व सॅनिटाइज करा',degr:'तेलकटपणा काढा',
+ extdry:'बाहेरून कोरडे स्वच्छ करा',wash:'धुवा',wipe:'पुसा',clean:'स्वच्छ करा',elec:'कोरडे कापड व इलेक्ट्रॉनिक क्लीनर',
+ sweep:'झाडा',drain:'पाणी सोडून स्वच्छ करा',san:'सॅनिटाइज करा',wipeout:'बाहेरून पुसा'};
+var R_={Op:'ऑपरेटर',HK:'हाउसकीपिंग',Mt:'मेंटेनन्स',Ad:'ॲडमिन',QC:'QC',St:'स्टोअरकीपर'};
+/* [id, area, name, f, when, method, sanitise, responsibility] */
+var CL_ITEMS=[
+ ['p_ci1','p','दही इन्क्युबेटर 1','D','दररोज','det',1,'Op'],['p_ci2','p','दही इन्क्युबेटर 2','D','दररोज','det',1,'Op'],['p_ci3','p','दही इन्क्युबेटर 3','D','दररोज','det',1,'Op'],
+ ['p_cr','p','कोल्ड रूम','D','दररोज','mop',0,'HK'],['p_crs','p','कोल्ड रूम — सॅनिटाइज','W','आठवड्यातून एकदा','san',1,'HK'],
+ ['p_win','p','खिडक्या','W','आठवड्यातून एकदा','glass',0,'HK'],
+ ['p_vac','p','पनीर व्हॅक्यूम पॅकिंग मशीन','D','प्रत्येक उत्पादनानंतर','vac',1,'Op'],
+ ['p_ana','p','मिल्क ॲनालायझर','D','प्रत्येक वापरानंतर','flush',1,'QC'],
+ ['p_cut','p','पनीर कटिंग टेबल','D','प्रत्येक बॅचनंतर','ws',1,'Op'],
+ ['p_df1','p','डीप फ्रीजर 1','W','आठवड्यातून एकदा','def',1,'HK'],['p_df2','p','डीप फ्रीजर 2','W','आठवड्यातून एकदा','def',1,'HK'],
+ ['p_flr','p','फरशी','D','प्रत्येक शिफ्ट','det',1,'HK'],['p_wal','p','भिंती','W','आठवड्यातून एकदा','scrub',1,'HK'],
+ ['p_ceil','p','छत','M','महिन्यातून एकदा','dry',0,'HK'],['p_las','p','लस्सी पॅकिंग मशीन','D','प्रत्येक उत्पादनानंतर','cop',1,'Op'],
+ ['p_fan','p','पंखे','W','आठवड्यातून एकदा','dwipe',0,'HK'],
+ ['s_kh','s','खवा मशीन','D','प्रत्येक बॅचनंतर','cop',1,'Op'],['s_df','s','डीप फ्रीजर','W','आठवड्यातून एकदा','def',1,'HK'],
+ ['s_wc','s','वॉटर कूलर','D','दररोज','wipeout',0,'HK'],['s_wcs','s','वॉटर कूलर — सॅनिटाइज','W','आठवड्यातून एकदा','san',1,'HK'],
+ ['s_bio','s','बायोमेट्रिक मशीन','D','दररोज','alc',0,'Ad'],['s_hoop','s','पनीर हूप्स (8)','D','प्रत्येक वापरानंतर','wss',1,'Op'],
+ ['l_tank','l','पनीर कोॲग्युलेशन टँक','D','प्रत्येक बॅचनंतर','cipcop',1,'Op'],['l_trol','l','पनीर ट्रॉली','D','प्रत्येक वापरानंतर','ws',1,'Op'],
+ ['l_sep1','l','क्रीम सेपरेटर 1','D','प्रत्येक वापरानंतर','cip',1,'Op'],['l_sep2','l','क्रीम सेपरेटर 2','D','प्रत्येक वापरानंतर','cip',1,'Op'],
+ ['l_gen1','l','जनरेटर 1','W','आठवड्यातून एकदा','extdry',0,'Mt'],['l_gen2','l','जनरेटर 2','W','आठवड्यातून एकदा','extdry',0,'Mt'],['l_gen3','l','जनरेटर 3','W','आठवड्यातून एकदा','extdry',0,'Mt'],
+ ['l_kg','l','खवा कढई (गॅस)','D','प्रत्येक बॅचनंतर','cop',1,'Op'],['l_kw','l','खवा कढई (लाकूड)','D','प्रत्येक बॅचनंतर','cop',1,'Op'],
+ ['l_bmc','l','बल्क मिल्क कूलर','D','दूध घेतल्यावर व पाठवल्यावर','cip',1,'Op'],['l_ice','l','आईस कूल बॉक्स (4)','D','दररोज','ws',1,'Op'],
+ ['l_gas','l','गॅस शेगडी','D','दररोज','degr',0,'HK'],['l_can','l','दुधाचे कॅन (20)','D','प्रत्येक वापरानंतर','cipcop',1,'Op'],
+ ['l_mot','l','मिल्क ट्रान्सफर मोटर','W','आठवड्यातून एकदा','extdry',0,'Mt'],
+ ['l_flr','l','फरशी','D','प्रत्येक शिफ्ट','ws',1,'HK'],['l_wal','l','भिंती','W','आठवड्यातून एकदा','scrub',1,'HK'],['l_ceil','l','छत','M','महिन्यातून एकदा','dry',0,'HK'],
+ ['r_kk','r','मोठी खवा कढई','D','प्रत्येक बॅचनंतर','cop',1,'Op'],['r_sh','r','शटर','W','आठवड्यातून एकदा','wash',0,'HK'],
+ ['r_flr','r','फरशी','D','दूध घेतल्यानंतर','ws',1,'HK'],
+ ['t_flr','t','फरशी','D','दररोज','mop',0,'HK'],['t_flrs','t','फरशी — सॅनिटाइज','W','आठवड्यातून एकदा','san',1,'HK'],
+ ['t_wal','t','भिंती','W','आठवड्यातून एकदा','wash',0,'HK'],['t_ceil','t','छत','M','महिन्यातून एकदा','dry',0,'HK'],
+ ['t_rack','t','पॅकिंग साहित्य रॅक','W','आठवड्यातून एकदा','dwipe',0,'St'],
+ ['o_tab','o','टेबल','D','दररोज','wipe',1,'HK'],['o_fan','o','पंखे','W','आठवड्यातून एकदा','dry',0,'HK'],
+ ['o_cup','o','कपाटे','M','महिन्यातून एकदा','clean',0,'HK'],['o_pc','o','कॉम्प्युटर','W','आठवड्यातून एकदा','elec',0,'Ad'],
+ ['x_road','x','आतला रस्ता','D','दररोज','sweep',0,'HK'],['x_drain','x','गटारे','D','दररोज','drain',0,'HK'],['x_park','x','पार्किंग','D','दररोज','sweep',0,'HK']];
+var QA_NAME='मेघा';
+var CL_TAB='D', CL_STATE={};   /* periodKey|itemId -> {by,at,verifiedBy} */
+function mondayOf(iso){ var p=iso.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); var k=(d.getDay()+6)%7; return addDays(iso,-k); }
+function periodOf(f,iso){ iso=iso||todayISO(); return f==='D'?'D'+iso:(f==='W'?'W'+mondayOf(iso):'M'+iso.slice(0,7)); }
+function clKey(it){ return periodOf(it[3])+'|'+it[0]; }
+function clPending(){ return outbox().filter(function(x){ return x.payload && x.payload.type==='GF_PLANT_CLEAN'; }); }
+async function loadClean(){
+  renderClean();
+  try{
+    var from=addDays(mondayOf(todayISO()),-1); var m0=todayISO().slice(0,8)+'01'; if(m0<from) from=m0;
+    var r=await fetch(url()+'?action=getPlantCleaning&code='+encodeURIComponent(code())+'&from='+from+'&_t='+Date.now(),{cache:'no-store'});
+    var j=await r.json();
+    if(!j.ok){ $('cl-msg').innerHTML='<div class="bad">'+(j.error==='access'?'ॲक्सेस कोड बदलला आहे — सरांना सांगा.':'माहिती आणता आली नाही.')+'</div>'; return; }
+    CL_STATE={};
+    (j.rows||[]).forEach(function(o){ if(o.status==='done') CL_STATE[o.period+'|'+o.itemId]={by:o.by,at:o.at,verifiedBy:o.verifiedBy}; });
+    $('cl-msg').innerHTML='';
+  }catch(e){ $('cl-msg').innerHTML='<div class="note">इंटरनेट नाही — तुम्ही केलेले ✔ फोनमध्ये ठेवले जातील.</div>'; }
+  renderClean();
+}
+function clDone(it){
+  var k=clKey(it), st=CL_STATE[k];
+  clPending().forEach(function(x){ (x.payload.items||[]).forEach(function(i){ if(i.period+'|'+i.itemId===k) st = x.payload.undo ? null : {by:x.payload.by,pending:1}; }); });
+  return st;
+}
+function renderClean(){
+  var labels={D:'आज',W:'हा आठवडा',M:'हा महिना'};
+  $('cl-tabs').innerHTML=['D','W','M'].map(function(f){ return '<button class="'+(f===CL_TAB?'on':'')+'" onclick="CL_TAB=\''+f+'\';renderClean()">'+labels[f]+'</button>'; }).join('');
+  var items=CL_ITEMS.filter(function(it){ return it[3]===CL_TAB; });
+  var done=items.filter(clDone).length;
+  $('cl-sum').innerHTML='<div class="'+(done===items.length?'good':'note')+'">'+labels[CL_TAB]+': <b>'+done+' / '+items.length+'</b> कामं पूर्ण'
+    +(CL_TAB==='W'?' <span class="hint">(आठवडा सोमवारपासून)</span>':'')+'</div>';
+  var h='';
+  CL_AREAS.forEach(function(a){
+    var list=items.filter(function(it){ return it[1]===a[0]; }); if(!list.length) return;
+    h+='<h3 style="margin-top:14px;">'+a[1]+'</h3>';
+    list.forEach(function(it){
+      var st=clDone(it);
+      h+='<div class="res '+(st?'g':'')+'" style="display:flex;gap:10px;align-items:center;">'
+        +'<button onclick="clTick(\''+it[0]+'\')" style="min-width:56px;height:56px;border-radius:14px;border:2px solid var(--g);background:'+(st?'var(--ok)':'#fff')+';color:'+(st?'#fff':'var(--g)')+';font-size:28px;">'+(st?'✔':'')+'</button>'
+        +'<div style="flex:1;"><div style="font-weight:700;">'+esc(it[2])+'</div>'
+        +'<div style="font-size:15px;">'+esc(M_[it[5]]||'')+(it[6]?' · 🧴 सॅनिटाइज (10 मि.)':'')+'</div>'
+        +'<div class="hint">'+esc(it[4])+' · '+esc(R_[it[7]]||'')
+        +(st?' · ✔ '+esc(st.by||'')+(st.pending?' (पाठवायचं बाकी)':'')+(st.verifiedBy?' · QA ✔':''):'')+'</div></div></div>';
+    });
+  });
+  $('cl-body').innerHTML=h;
+  /* QA verification — Megha only */
+  if(who()===QA_NAME){
+    var toV=items.filter(function(it){ var st=clDone(it); return st && !st.verifiedBy && !st.pending; }).length;
+    $('cl-qa').innerHTML='<div class="card" style="margin-top:14px;border-color:var(--amber2);"><h3>QA तपासणी ('+labels[CL_TAB]+')</h3>'
+      +'<div class="hint" style="line-height:1.6;">✔ दुधाचे अवशेष दिसत नाहीत · ✔ दुर्गंधी नाही · ✔ पाणी साचलेलं नाही · ✔ किडे/उंदीर नाहीत · ✔ उत्पादनाआधी संपर्क भाग सॅनिटाइज · ✔ डिटर्जंट/सॅनिटायझरचं प्रमाण बरोबर</div>'
+      +'<button class="btn warn" style="margin-top:8px;" '+(toV?'':'disabled')+' onclick="clVerify()">'+toV+' कामं तपासली — QA ✔</button></div>';
+  } else $('cl-qa').innerHTML='';
+}
+async function clTick(id){
+  var it=CL_ITEMS.filter(function(x){ return x[0]===id; })[0]; if(!it) return;
+  var st=clDone(it);
+  if(st && st.by && st.by!==who() && !confirm(st.by+' ने हे ✔ केलं आहे. काढायचं का?')) return;
+  var payload={type:'GF_PLANT_CLEAN', date:todayISO(), by:who(), undo:!!st, items:[{period:periodOf(it[3]), itemId:id}]};
+  var item={id:'CL'+Date.now()+Math.floor(Math.random()*1000), payload:payload, at:new Date().toISOString()};
+  var a=outbox(); a.push(item); saveOutbox(a);
+  renderClean();
+  try{ await post(item); saveOutbox(outbox().filter(function(x){ return x.id!==item.id; }));
+       var k=payload.items[0].period+'|'+id; if(payload.undo) delete CL_STATE[k]; else CL_STATE[k]={by:who(),at:item.at}; }
+  catch(e){ /* stays in the outbox; flush() retries */ }
+  renderClean();
+}
+async function clVerify(){
+  var items=CL_ITEMS.filter(function(it){ return it[3]===CL_TAB; });
+  var pers={}; items.forEach(function(it){ pers[periodOf(it[3])]=1; });
+  try{
+    var r=await fetch(url(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({type:'GF_PLANT_CLEAN_VERIFY',code:code(),date:todayISO(),by:who(),periods:Object.keys(pers)})});
+    var j=await r.json(); if(!j.ok) throw new Error(j.error||'not ok');
+    $('cl-msg').innerHTML='<div class="good">✓ '+j.verified+' कामं QA ने तपासली.</div>';
+  }catch(e){ $('cl-msg').innerHTML='<div class="bad">इंटरनेट नाही — नंतर पुन्हा QA ✔ करा.</div>'; return; }
+  loadClean();
+}
+
+/* ── v3: status of my sheets, and the supervisor's waiting list ───────── */
+var MY_ST={}; try{ MY_ST=JSON.parse(g('gp_my_st')||'{}')||{}; }catch(e){ MY_ST={}; }
+var _mineAt=0;
+async function loadMine(quiet){
+  if(!code()||!who()||Date.now()-_mineAt<20000) return; _mineAt=Date.now();
+  try{
+    var r=await fetch(url()+'?action=getPlantInbox&code='+encodeURIComponent(code())+'&all=1&lite=1&by='+encodeURIComponent(who())+'&_t='+Date.now(),{cache:'no-store'});
+    var j=await r.json(); if(!j.ok) return;
+    var m={}; (j.items||[]).forEach(function(it){ m[it.id]={status:it.status,note:it.note,approvedBy:it.approvedBy,date:it.date,kind:it.kind}; });
+    MY_ST=m; s('gp_my_st',JSON.stringify(m));
+    if(!quiet) retryMine();
+    if(!$('s-home').classList.contains('hide')) renderStatus();
+    if(!$('s-sent').classList.contains('hide')) renderSentOnly();
+  }catch(e){}
+}
+function renderSentOnly(){ renderSent(); }   /* loadMine is throttled (20 s), so this does not loop */
+function renderStatus(){
+  var h='', wait=0;
+  Object.keys(MY_ST).forEach(function(id){ var x=MY_ST[id];
+    if(x.status==='flagged'||x.status==='returned')
+      h+='<div class="bad" style="margin:8px 0;">⚑ <b>'+(x.kind==='yield'?'पनीर वजन':'शीट')+' — '+esc(mrDate(x.date))+'</b> — मेघा ताई: '+esc(x.note||'')
+        +'<br><button class="btn warn" style="padding:8px 12px;font-size:15px;margin-top:6px;" onclick="openCorrection(\''+id+'\')">✏ दुरुस्त करा</button></div>';
+    else if(x.status==='new') wait++; });
+  if(wait) h+='<div class="note">🕓 '+wait+' शीट सिस्टममध्ये जायच्या आहेत — आपोआप जातील.</div>';
+  $('home-status').innerHTML=h;
+}
+function isSup(){ var n=who(); return !!n && (n==='मेघा' || n===g('gp_sup_name')); }
+function supLink(){ return g('gp_sup_link') || 'https://sanjbhat266.github.io/gaavnfresh-tracker/?sup=1'; }
+var SUP_N=null;
+async function checkSup(){
+  if(!isSup()||!code()) return;
+  try{
+    var r=await fetch(url()+'?action=getPlantInbox&code='+encodeURIComponent(code())+'&lite=1&_t='+Date.now(),{cache:'no-store'});
+    var j=await r.json(); if(!j.ok) return;
+    var n=(j.items||[]).filter(function(i){ return i.status!=='flagged' && i.status!=='returned'; }).length;
+    if(SUP_N!==null && n>SUP_N) notifySup(n);
+    SUP_N=n; renderSup();
+  }catch(e){}
+}
+function notifySup(n){
+  try{ if('Notification' in window && Notification.permission==='granted') new Notification('गावन प्लांट', {body:n+' शीट तपासायच्या आहेत'}); }catch(e){}
+  try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+}
+function renderSup(){
+  if(!isSup()){ $('home-sup').innerHTML=''; return; }
+  var n=SUP_N;
+  $('home-sup').innerHTML='<div class="card" style="border-color:var(--amber2);background:#FFF8EA;"><h3>📋 तपासायच्या शीट: '+(n===null?'…':n)+'</h3>'
+    +'<p class="hint">माहिती आधीच सिस्टममध्ये आहे. रोज एकेक शीट कागदाशी जुळवा: बरोबर असेल तर "Checked — OK", चूक असेल तर "Flag a mistake" — मुलगी स्वतः दुरुस्त करेल.</p>'
+    +'<a class="btn" style="display:inline-block;text-decoration:none;" href="'+esc(supLink())+'" target="_blank">तपासायला उघडा</a> '
+    +(('Notification' in window && Notification.permission!=='granted')?'<button class="btn sec" onclick="Notification.requestPermission().then(renderSup)">🔔 सूचना चालू करा</button>':'')+'</div>';
+}
+/* ── start ────────────────────────────────────────────────────────── */
+(function(){
+  $('set-url').value=g('gp_url')||DEFAULT_URL;
+  if(!code()){ show('setup'); return; }
+  if(!who()){ renderNames(); show('who'); } else show('home');
+  refreshReader().then(function(){ renderHome(); checkSup(); }); flush(); loadMine(false);
+  setInterval(function(){ checkSup(); _mineAt=0; loadMine(true); }, 120000);
+  window.addEventListener('online',function(){ flush(); });
+  setInterval(flush,120000);
+})();
+</script>
+</body>
+</html>
