@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#1F3A26">
 <meta name="app-version" content="5">
-<title>गावन प्लांट v5</title>
+<title>गावन प्लांट v6</title>
+<!-- v6: if the reader has not answered in 35 s, the fast backup model is asked too; first answer wins. Reader script v6 thinks less, so it replies in ~10-30 s. -->
 <!-- v5: reading a sheet gives up after 2 minutes with a clear message (it used to wait for ever), shows the seconds, and says what the reader replied.
      v4: no waiting. What she sends goes into the Sheet straight from her phone (the Production Tracker v229
      runs hidden in this page, ?embed=1) and she sees her results at once. She can correct any sheet she sent.
@@ -81,7 +82,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 </head>
 <body>
 <header>
-  <div><b>गावन प्लांट</b><span id="build-stamp">v5</span></div>
+  <div><b>गावन प्लांट</b><span id="build-stamp">v6</span></div>
   <button id="who-chip" onclick="changeWho()">—</button>
 </header>
 <main>
@@ -200,7 +201,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 
 </main>
 <script>
-var APP_VERSION = 5;
+var APP_VERSION = 6;
 var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwfmnZRcvGf1VrtAeDyOjvnQtB7C-6l3Pdk7xQPUciLceHhPPpS5dbswpUjJ-jHFaCj7w/exec';
 var NAMES = ['मेघा','अस्मिता','रंजना','मोनिका','शुभम','प्रथमेश'];
 var LS = window.localStorage;
@@ -296,23 +297,45 @@ async function phRead(){
   var ru=g('gp_reader_url'), rk=g('gp_reader_secret');
   if(!ru||!rk){ $('ph-status').innerHTML='<div class="bad">हा फोन अजून जोडलेला नाही — सेटअप करा.</div>'; return; }
   $('ph-go').disabled=true;
-  var t0=Date.now(), LIMIT=120, ac=('AbortController' in window)?new AbortController():null, timedOut=false;
-  var tick=setInterval(function(){ var sec=Math.round((Date.now()-t0)/1000);
-    $('ph-status').innerHTML='⏳ वाचत आहे… '+sec+' सेकंद <span class="hint">(स्क्रीन बंद करू नका)</span>';
-    if(sec>=LIMIT && ac && !timedOut){ timedOut=true; ac.abort(); } }, 1000);
-  $('ph-status').innerHTML='⏳ वाचत आहे… <span class="hint">(स्क्रीन बंद करू नका)</span>';
-  try{
-    var r=await fetch(ru,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg'}),signal:ac?ac.signal:undefined});
-    var txt=await r.text(), j=null; try{ j=JSON.parse(txt); }catch(e){}
-    if(!j){ $('ph-status').innerHTML='<div class="bad">वाचणाऱ्या लिंककडून चुकीचं उत्तर आलं. सरांना सांगा.<br><span class="hint">'+esc(String(r.status)+' '+txt.slice(0,160))+'</span></div>'; return; }
-    if(j.error){ $('ph-status').innerHTML='<div class="bad">वाचता आलं नाही. फोटो पुन्हा काढा.<br><span class="hint">'+esc(j.error)+(j.detail?' — '+esc(String(j.detail).slice(0,200)):'')+'</span></div>'; return; }
-    RD=j.data||{}; renderReview(); show('review');
-  }catch(e){
-    $('ph-status').innerHTML = timedOut
-      ? '<div class="bad">2 मिनिटांत उत्तर आलं नाही. पुन्हा "शीट वाचा" दाबा. पुन्हा असं झालं तर सरांना सांगा.</div>'
-      : '<div class="bad">इंटरनेट नाही. थोड्या वेळाने पुन्हा "शीट वाचा" दाबा.<br><span class="hint">'+esc(e.message||'')+'</span></div>'; }
-  finally{ clearInterval(tick); $('ph-go').disabled=false; }
+  /* v6: ask the main model; if it has not answered in BACKUP_AT seconds, also ask the fast
+     backup model. Whichever answers first wins; the other request is cancelled. */
+  var t0=Date.now(), LIMIT=150, BACKUP_AT=35, done=false, tries=[], lastErr=null, finished=0;
+  function tryModel(model){
+    var ac=('AbortController' in window)?new AbortController():null;
+    var p=fetch(ru,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg',model:model||undefined}),signal:ac?ac.signal:undefined})
+      .then(function(r){ return r.text().then(function(txt){ var j=null; try{ j=JSON.parse(txt); }catch(e){}
+        if(!j) throw {bad:true,msg:String(r.status)+' '+txt.slice(0,160)};
+        if(j.error) throw {readErr:true,msg:j.error+(j.detail?' — '+String(j.detail).slice(0,200):'')};
+        return j; }); });
+    tries.push({ac:ac,model:model}); return p;
+  }
+  var result=await new Promise(function(resolve){
+    function settle(v){ if(done) return; done=true; resolve(v); }
+    function launch(model){ tryModel(model).then(function(j){ settle({j:j}); })
+      .catch(function(e){ finished++; if(!lastErr||lastErr.name==='AbortError') lastErr=e;
+        if(finished>=tries.length && (tries.length>=2 || (Date.now()-t0)/1000>=BACKUP_AT)) settle({err:lastErr});
+        else if(tries.length<2) launch(GP_BACKUP_MODEL); }); }
+    launch('');
+    var tick=setInterval(function(){ if(done){ clearInterval(tick); return; }
+      var sec=Math.round((Date.now()-t0)/1000);
+      $('ph-status').innerHTML='⏳ वाचत आहे… '+sec+' सेकंद <span class="hint">(स्क्रीन बंद करू नका)</span>';
+      if(sec>=BACKUP_AT && tries.length<2) launch(GP_BACKUP_MODEL);
+      if(sec>=LIMIT){ clearInterval(tick); settle({timeout:true}); } }, 1000);
+    $('ph-status').innerHTML='⏳ वाचत आहे… <span class="hint">(स्क्रीन बंद करू नका)</span>';
+  });
+  tries.forEach(function(t){ try{ t.ac&&t.ac.abort(); }catch(e){} });
+  $('ph-go').disabled=false;
+  if(result.j){ RD=result.j.data||{}; RD_MODEL=result.j.model||''; renderReview(); show('review');
+    if(/lite/.test(RD_MODEL)) $('rv-body').insertAdjacentHTML('afterbegin','<div class="card" style="background:#fff7e0;border:1px solid #e0b050;">⚡ आज जलद पद्धतीने वाचलं. प्रत्येक आकडा शीटशी नीट जुळवून पाहा.</div>');
+    return; }
+  if(result.timeout){ $('ph-status').innerHTML='<div class="bad">अडीच मिनिटांत उत्तर आलं नाही. पुन्हा "शीट वाचा" दाबा. पुन्हा असं झालं तर सरांना सांगा.</div>'; return; }
+  var e=result.err||{};
+  if(e.bad){ $('ph-status').innerHTML='<div class="bad">वाचणाऱ्या लिंककडून चुकीचं उत्तर आलं. सरांना सांगा.<br><span class="hint">'+esc(e.msg)+'</span></div>'; return; }
+  if(e.readErr){ $('ph-status').innerHTML='<div class="bad">वाचता आलं नाही. फोटो पुन्हा काढा.<br><span class="hint">'+esc(e.msg)+'</span></div>'; return; }
+  $('ph-status').innerHTML='<div class="bad">इंटरनेट नाही. थोड्या वेळाने पुन्हा "शीट वाचा" दाबा.<br><span class="hint">'+esc(e.message||'')+'</span></div>';
 }
+var GP_BACKUP_MODEL='gemini-3.1-flash-lite', RD_MODEL='';
 
 /* ── review in Marathi ────────────────────────────────────────────── */
 var VENDOR={V1:'दिपक भिसे (V1)',V2:'योगेश दिघे (V2)',V3:'मेघमल्हार (V3)',V4:'कुंभार डेअरी (V4)'};
