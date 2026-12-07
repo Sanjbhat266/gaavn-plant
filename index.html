@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#1F3A26">
 <meta name="app-version" content="5">
-<title>गावन प्लांट v6</title>
+<title>गावन प्लांट v7</title>
+<!-- v7: the paneer weighing register is read as DATES x PANEER TYPES. One photo of the register page shows every date on it with Med Fat / Low Fat / Malai weights and totals; tick the date(s) to send — each goes to its own production date (one day earlier) and fills each product's Yield. Needs the reader script v7 (mode "weights"). -->
 <!-- v6: if the reader has not answered in 35 s, the fast backup model is asked too; first answer wins. Reader script v6 thinks less, so it replies in ~10-30 s. -->
 <!-- v5: reading a sheet gives up after 2 minutes with a clear message (it used to wait for ever), shows the seconds, and says what the reader replied.
      v4: no waiting. What she sends goes into the Sheet straight from her phone (the Production Tracker v229
@@ -82,7 +83,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 </head>
 <body>
 <header>
-  <div><b>गावन प्लांट</b><span id="build-stamp">v6</span></div>
+  <div><b>गावन प्लांट</b><span id="build-stamp">v7</span></div>
   <button id="who-chip" onclick="changeWho()">—</button>
 </header>
 <main>
@@ -201,7 +202,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 
 </main>
 <script>
-var APP_VERSION = 6;
+var APP_VERSION = 7;
 var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwfmnZRcvGf1VrtAeDyOjvnQtB7C-6l3Pdk7xQPUciLceHhPPpS5dbswpUjJ-jHFaCj7w/exec';
 var NAMES = ['मेघा','अस्मिता','रंजना','मोनिका','शुभम','प्रथमेश'];
 var LS = window.localStorage;
@@ -303,7 +304,7 @@ async function phRead(){
   function tryModel(model){
     var ac=('AbortController' in window)?new AbortController():null;
     var p=fetch(ru,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg',model:model||undefined}),signal:ac?ac.signal:undefined})
+        body:JSON.stringify({secret:rk,image:PH_IMG,mime:'image/jpeg',model:model||undefined,mode:(PH_MODE==='yield'?'weights':undefined)}),signal:ac?ac.signal:undefined})
       .then(function(r){ return r.text().then(function(txt){ var j=null; try{ j=JSON.parse(txt); }catch(e){}
         if(!j) throw {bad:true,msg:String(r.status)+' '+txt.slice(0,160)};
         if(j.error) throw {readErr:true,msg:j.error+(j.detail?' — '+String(j.detail).slice(0,200):'')};
@@ -394,6 +395,7 @@ function fieldsOf(obj,base){
   }); return h;
 }
 function renderReview(){
+  if(PH_MODE==='yield' && !CORR && RD && Array.isArray(RD.entries)) return renderWeighReview();   /* v7 */
   var d=RD||{}; LOW=(d.low_confidence_fields||[]).map(String);
   var h='';
   var w=(d.warnings||[]);
@@ -418,7 +420,8 @@ function renderReview(){
   if(PH_MODE!=='yield' && d.separation && Object.keys(d.separation).length)
     h+='<div class="card" style="margin:10px 0;"><h3>🌀 सेपरेशन</h3>'+fieldsOf(d.separation,'separation')+'</div>';
   (d.ladi_weights||[]).forEach(function(L,i){
-    h+='<div class="card" style="margin:10px 0;"><h3>⚖ लादी वजन — '+esc(prodMr(L.product)||L.product||'')+'</h3>'
+    var _tot=(L.weights_kg||[]).reduce(function(a,b){ return a+(num(b)||0); },0);
+    h+='<div class="card" style="margin:10px 0;"><h3>⚖ लादी वजन — '+esc(prodMr(L.product)||L.product||'')+' <span class="hint">('+(L.weights_kg||[]).length+' लादी · एकूण '+_tot.toFixed(3)+' किलो)</span></h3>'
       + fieldsOf({weights_kg:L.weights_kg||[]},'ladi_weights.'+i)
       + (L.written_total!=null?fld('ladi_weights.'+i+'.written_total','written_total',L.written_total):'')+'</div>';
   });
@@ -465,6 +468,7 @@ async function post(item){
 var CORR=null;   /* {id} when she is correcting a sheet she sent */
 var SEND_TOK=null;
 async function rvSend(){
+  if(PH_MODE==='yield' && !CORR && RD && Array.isArray(RD.entries)) return rvSendWeights();   /* v7 */
   var d=collect();
   var id = CORR ? CORR.id : 'PS'+Date.now()+Math.floor(Math.random()*1000);
   var item={id:id, rev:'r'+Date.now(), date:d.date, by:who(), kind:PH_MODE, data:d, at:new Date().toISOString()};
@@ -810,6 +814,130 @@ function renderSup(){
   window.addEventListener('online',function(){ flush(); });
   setInterval(flush,120000);
 })();
+
+/* ── v7: PANEER WEIGHING REGISTER — dates × paneer types, one photo ───────
+   The register page carries several days (04/12, 05/12, 06/12, 07/12 …) and a
+   column per paneer type. v6 read it as ONE list of weights for "unknown"
+   paneer, mixing days and types. Now each date is its own card, each paneer
+   type its own list with its total, and only the ticked date(s) are sent —
+   each as its own entry against its production day. */
+var WG=[];   /* [{date, made, items:[{product, weights:[…], written_total}]}] */
+var WG_SENT={};   /* production dates whose weighing is already in the system */
+function wgProdName(p){ var m=prodMr(p); return m||p||'पनीर'; }
+function wgFixYear(dt){
+  if(!dt||!/^\d{4}-\d{2}-\d{2}$/.test(dt)) return '';
+  var y=new Date().getFullYear(); if(dt.slice(0,4)!==String(y)){ var c=y+dt.slice(4); if(c>todayISO()) c=(y-1)+dt.slice(4); dt=c; }
+  return dt;
+}
+function wgBuild(d){
+  var by={};
+  (d.entries||[]).forEach(function(e){
+    var dt=wgFixYear(String(e.date||'')); var key=dt||'?';
+    if(!by[key]) by[key]={date:dt, made:dt?addDays(dt,-1):'', items:[]};
+    var ws=(e.weights_kg||[]).map(num).filter(function(x){ return x!=null && x>0; });
+    if(!ws.length) return;
+    var pn=String(e.product||'Med Fat Paneer');
+    var ex=by[key].items.find(function(i){ return i.product===pn; });
+    if(ex){ ex.weights=ex.weights.concat(ws); } else by[key].items.push({product:pn, weights:ws, written_total:(e.written_total==null?null:num(e.written_total))});
+  });
+  var list=Object.keys(by).map(function(k){ return by[k]; }).filter(function(g){ return g.items.length; });
+  list.sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); });   /* newest first */
+  return list;
+}
+function wgTotal(ws){ return ws.reduce(function(a,b){ return a+(num(b)||0); },0); }
+function renderWeighReview(){
+  var d=RD||{};
+  WG=wgBuild(d);
+  var h='';
+  var uns=(d.unsure||[]).concat(d.warnings||[]);
+  if(uns.length) h+='<div class="note">⚠ वाचताना शंका होती — हे आकडे वहीशी नीट जुळवा:<br><span class="hint">'+uns.map(esc).join('<br>')+'</span></div>';
+  if(!WG.length){ h+='<div class="bad">या फोटोत लादींचं वजन सापडलं नाही. वजनाच्या वहीचा फोटो पुन्हा काढा.</div>'; $('rv-body').innerHTML=h; $('rv-msg').innerHTML=''; return; }
+  h+='<p class="hint" style="margin:6px 0 10px;">या पानावर '+WG.length+' दिवसांचं वजन आहे. जो दिवस पाठवायचा आहे तो ✔ करा. (पनीर आदल्या दिवशी बनतं — म्हणून वजन आदल्या दिवसाच्या उत्पादनात जातं.)</p>';
+  WG.forEach(function(g,i){
+    h+='<div class="card" style="margin:10px 0;" id="wg-card-'+i+'">'
+      +'<label style="display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;"><input type="checkbox" id="wg-tick-'+i+'" style="width:28px;height:28px;" '+(i===0?'checked':'')+'> 📅 वजन: '+esc(g.date?mrDate(g.date):'तारीख वाचता आली नाही')+'</label>'
+      +'<div id="wg-sent-'+i+'" class="hint" style="margin:4px 0;"></div>'
+      +'<div class="hint" style="margin-top:6px;">हे पनीर बनलं त्या दिवशी (उत्पादन):</div>'
+      +'<input type="date" id="wg-made-'+i+'" value="'+esc(g.made||'')+'" max="'+todayISO()+'">';
+    g.items.forEach(function(it,j){
+      h+='<div style="margin-top:12px;border-top:1px dashed var(--line,#ddd);padding-top:8px;">'
+        +'<h3 style="margin:0 0 6px;">🧀 '+esc(wgProdName(it.product))+' <span class="hint" id="wg-tot-'+i+'-'+j+'">'+it.weights.length+' लादी · एकूण '+wgTotal(it.weights).toFixed(3)+' किलो</span></h3>';
+      it.weights.forEach(function(w,k){
+        h+='<div class="fld"><span>लादी '+(k+1)+' (किलो)</span><input type="number" step="any" inputmode="decimal" data-wg="'+i+'.'+j+'.'+k+'" value="'+esc(w)+'" oninput="wgRecalc('+i+','+j+')"></div>';
+      });
+      h+='<button class="btn sec" style="padding:6px 12px;font-size:15px;margin-top:6px;" onclick="wgAddLadi('+i+','+j+')">+ लादी</button>';
+      if(it.written_total!=null && Math.abs(it.written_total-wgTotal(it.weights))>0.05)
+        h+='<div class="bad" style="margin-top:6px;">वहीत एकूण '+esc(it.written_total)+' लिहिलं आहे, पण वजनांची बेरीज '+wgTotal(it.weights).toFixed(3)+' येते — तपासा.</div>';
+      h+='</div>';
+    });
+    h+='</div>';
+  });
+  $('rv-body').innerHTML=h; $('rv-msg').innerHTML='';
+  wgCheckSent();
+}
+function wgRead(i,j){
+  return Array.prototype.slice.call(document.querySelectorAll('[data-wg^="'+i+'.'+j+'."]')).map(function(el){ return num(el.value); }).filter(function(x){ return x!=null && x>0; });
+}
+function wgRecalc(i,j){ var ws=wgRead(i,j), el=$('wg-tot-'+i+'-'+j); if(el) el.textContent=ws.length+' लादी · एकूण '+wgTotal(ws).toFixed(3)+' किलो'; }
+function wgAddLadi(i,j){
+  /* add one empty box under this paneer type, without redrawing the screen (her edits stay) */
+  var ins=document.querySelectorAll('[data-wg^="'+i+'.'+j+'."]'), last=ins[ins.length-1];
+  var k=ins.length, row=document.createElement('div'); row.className='fld';
+  row.innerHTML='<span>लादी '+(k+1)+' (किलो)</span><input type="number" step="any" inputmode="decimal" data-wg="'+i+'.'+j+'.'+k+'" value="" oninput="wgRecalc('+i+','+j+')">';
+  var f=last.parentNode; f.parentNode.insertBefore(row, f.nextSibling);
+  row.querySelector('input').focus();
+}
+async function wgCheckSent(){
+  try{
+    var r=await fetch(url()+'?action=getPlantInbox&code='+encodeURIComponent(code())+'&all=1&lite=1&_t='+Date.now(),{cache:'no-store'});
+    var j=await r.json(); if(!j.ok) return;
+    WG_SENT={}; (j.items||[]).forEach(function(it){ if(it.kind==='yield' && it.date) WG_SENT[it.date]=(it.by||'')||'✓'; });
+  }catch(e){ return; }
+  WG.forEach(function(g,i){
+    var made=($('wg-made-'+i)||{}).value||g.made, el=$('wg-sent-'+i);
+    if(el && made && WG_SENT[made]){ el.innerHTML='<b style="color:#2E7D32;">✓ हे वजन आधीच सिस्टममध्ये आहे</b> ('+esc(WG_SENT[made])+'). पुन्हा पाठवलं तर जुनं बदलून हे जाईल.';
+      var t=$('wg-tick-'+i); if(t && i===0 && !g._touched) t.checked=false; }
+  });
+}
+function wgCollect(){
+  var out=[];
+  WG.forEach(function(g,i){
+    if(!($('wg-tick-'+i)||{}).checked) return;
+    var made=($('wg-made-'+i)||{}).value;
+    var lw=g.items.map(function(it,j){ return {product:it.product, weights_kg:wgRead(i,j), written_total:it.written_total}; })
+                  .filter(function(x){ return x.weights_kg.length; });
+    if(!lw.length) return;
+    out.push({i:i, made:made, weigh:g.date, data:{date:made, weigh_date:g.date, ladi_weights:lw, warnings:(RD.unsure||[]).concat(RD.warnings||[]), low_confidence_fields:[], sheet_kind:'paneer_weights'}});
+  });
+  return out;
+}
+async function rvSendWeights(){
+  var list=wgCollect();
+  if(!list.length){ $('rv-msg').innerHTML='<div class="bad">कोणताही दिवस ✔ केलेला नाही. पाठवायचा दिवस ✔ करा.</div>'; return; }
+  var bad=list.filter(function(x){ return !x.made; });
+  if(bad.length){ $('rv-msg').innerHTML='<div class="bad">उत्पादनाची तारीख निवडा.</div>'; return; }
+  var tok=SEND_TOK='w'+Date.now();
+  var say=function(h){ if(SEND_TOK===tok) $('rv-msg').innerHTML=h; };
+  var lines=[], back='<div class="row" style="margin-top:8px;"><button class="btn" onclick="show(\'res\');loadResults()">📊 निकाल पाहा</button><button class="btn sec" onclick="show(\'home\')">होम</button></div>';
+  for(var n=0;n<list.length;n++){
+    var x=list[n];
+    say('⏳ पाठवत आहे… ('+(n+1)+'/'+list.length+')<br>'+lines.join('<br>'));
+    var item={id:'PS'+Date.now()+Math.floor(Math.random()*1000), rev:'r'+Date.now(), date:x.made, by:who(), kind:'yield', data:x.data, at:new Date().toISOString()};
+    keepItem(item);
+    var tot=x.data.ladi_weights.map(function(l){ return wgProdName(l.product)+' '+wgTotal(l.weights_kg).toFixed(3)+' किलो'; }).join(', ');
+    try{ await post(item); addSent({id:item.id,date:item.date,at:item.at,ok:true,kind:'yield'}); }
+    catch(e){
+      if(/access/.test(e.message)){ say('<div class="bad">ॲक्सेस कोड बदलला आहे — सरांना सांगा.</div>'); return; }
+      var a=outbox(); a.push(item); saveOutbox(a); addSent({id:item.id,date:item.date,at:item.at,ok:false,kind:'yield'});
+      lines.push('📱 '+esc(mrDate(x.made))+': फोनमध्ये ठेवलं — इंटरनेट आल्यावर जाईल ('+esc(tot)+')'); continue; }
+    setMy(item.id,{status:'new',date:item.date,kind:'yield'});
+    try{ await commitItem(item); setMy(item.id,{status:'saved',date:item.date,kind:'yield'});
+         lines.push('✅ '+esc(mrDate(x.made))+' च्या उत्पादनात गेलं — '+esc(tot)); }
+    catch(e){ lines.push('📨 '+esc(mrDate(x.made))+': पाठवलं, सिस्टममध्ये थोड्या वेळात जाईल — '+esc(tot)); }
+    await new Promise(function(r){ setTimeout(r,50); });
+  }
+  say('<div class="good">'+lines.join('<br>')+'</div>'+back);
+}
 </script>
 </body>
 </html>
