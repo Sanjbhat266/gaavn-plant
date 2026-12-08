@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#1F3A26">
 <meta name="app-version" content="5">
-<title>गावन प्लांट v7</title>
+<title>गावन प्लांट v8</title>
+<!-- v8: a photo can also be chosen from the gallery (a sheet photographed earlier, or sent on WhatsApp) — not only taken with the camera. -->
 <!-- v7: the paneer weighing register is read as DATES x PANEER TYPES. One photo of the register page shows every date on it with Med Fat / Low Fat / Malai weights and totals; tick the date(s) to send — each goes to its own production date (one day earlier) and fills each product's Yield. Needs the reader script v7 (mode "weights"). -->
 <!-- v6: if the reader has not answered in 35 s, the fast backup model is asked too; first answer wins. Reader script v6 thinks less, so it replies in ~10-30 s. -->
 <!-- v5: reading a sheet gives up after 2 minutes with a clear message (it used to wait for ever), shows the seconds, and says what the reader replied.
@@ -83,7 +84,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 </head>
 <body>
 <header>
-  <div><b>गावन प्लांट</b><span id="build-stamp">v7</span></div>
+  <div><b>गावन प्लांट</b><span id="build-stamp">v8</span></div>
   <button id="who-chip" onclick="changeWho()">—</button>
 </header>
 <main>
@@ -134,7 +135,11 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
     <h2 id="ph-title">📷 शीटचा फोटो</h2>
     <p class="hint" id="ph-hint">पूर्ण पान दिसेल असा, सरळ आणि उजेडात फोटो काढा. एका वेळी एक पान.</p>
     <input type="file" id="ph-file" accept="image/*" capture="environment" onchange="phPick(event)" class="hide">
-    <button class="btn" onclick="document.getElementById('ph-file').click()" style="width:100%;">📷 फोटो काढा / निवडा</button>
+    <input type="file" id="ph-gal" accept="image/*" onchange="phPick(event)" class="hide">
+    <div class="row">
+      <button class="btn" onclick="document.getElementById('ph-file').click()">📷 फोटो काढा</button>
+      <button class="btn sec" onclick="document.getElementById('ph-gal').click()">🖼 गॅलरीतून निवडा</button>
+    </div>
     <img id="ph-prev" class="prev hide">
     <div class="row" style="margin-top:12px;">
       <button class="btn warn" id="ph-go" onclick="phRead()" disabled>शीट वाचा</button>
@@ -202,7 +207,7 @@ img.prev{width:100%;border-radius:12px;margin-top:10px;}
 
 </main>
 <script>
-var APP_VERSION = 7;
+var APP_VERSION = 8;
 var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwfmnZRcvGf1VrtAeDyOjvnQtB7C-6l3Pdk7xQPUciLceHhPPpS5dbswpUjJ-jHFaCj7w/exec';
 var NAMES = ['मेघा','अस्मिता','रंजना','मोनिका','शुभम','प्रथमेश'];
 var LS = window.localStorage;
@@ -281,7 +286,7 @@ function startPhoto(mode){ PH_MODE=mode||'sheet';
   $('ph-hint').textContent = PH_MODE==='yield'
     ? 'लादींच्या वजनाच्या शीटचा पूर्ण फोटो काढा. हे वजन कालच्या (बनवलेल्या दिवसाच्या) उत्पादनात जाईल.'
     : 'पूर्ण पान दिसेल असा, सरळ आणि उजेडात फोटो काढा. एका वेळी एक पान.';
-  PH_IMG=null; $('ph-prev').classList.add('hide'); $('ph-go').disabled=true; $('ph-status').innerHTML=''; $('ph-file').value=''; show('photo'); }
+  PH_IMG=null; $('ph-prev').classList.add('hide'); $('ph-go').disabled=true; $('ph-status').innerHTML=''; $('ph-file').value=''; $('ph-gal').value=''; show('photo'); }
 function phPick(e){
   var f=e.target.files[0]; if(!f) return;
   var img=new Image();
